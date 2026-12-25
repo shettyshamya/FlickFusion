@@ -1,0 +1,22 @@
+[
+    {
+        "id": 101,
+        "name": "Alice Johnson",
+        "marks": 92
+    },
+    {
+        "id": 102,
+        "name": "Bob Smith",
+        "marks": 85
+    },
+    {
+        "id": 103,
+        "name": "Charlie Brown",
+        "marks": 78
+    },
+    {
+        "id": 104,
+        "name": "Diana Prince",
+        "marks": 95
+    }
+]

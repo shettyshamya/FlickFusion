@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Payment Confirmation - FlickFusion</title>
+    <link rel="stylesheet" href="style.css">
+    
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+
+    <style>
+        /* Basic styles for the payment button */
+        #pay-button { 
+            padding: 10px 20px; 
+            font-size: 18px; 
+            background-color: #6050dc; 
+            color: white; 
+            border: none; 
+            border-radius: 5px; 
+            cursor: pointer; 
+            margin-top: 20px; 
+        }
+        #pay-button:disabled { 
+            background-color: #aaa; 
+            cursor: not-allowed; 
+        }
+        body { background-color: #1e1e1e; color: #f0f0f0; font-family: sans-serif; }
+        main.form-page { max-width: 600px; margin: 50px auto; padding: 30px; background: #2a2a2a; border-radius: 8px; text-align: center; }
+        #bookingSummary { background: #333; padding: 20px; border-radius: 5px; margin-top: 20px; }
+        .summary-detail strong { font-size: 1.2em; color: orange; }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="logo">FlickFusion</div>
+        <div class="header-right"><input type="text" placeholder="Find movie"></div>
+        <button class="btn-signin"><a href="index.html">Home</a></button>
+    </header>
+
+    <main class="form-page">
+        <div class="confirmation-page-content">
+            <h2 id="confirmationHeading">Processing Booking...</h2>
+            <p id="confirmationMessage">Please wait while we prepare your payment details.</p>
+            
+            <div id="bookingSummary">
+                <p>Movie: <strong id="movie-title">N/A</strong></p>
+                <p>Time: <strong id="movie-time">N/A</strong></p>
+                <p>Tickets: <strong id="tickets-booked">N/A</strong></p>
+                <p>Booking ID: <strong id="booking-id-display">N/A</strong></p>
+                <p class="summary-detail">Total Amount Due: <strong>₹<span id="total-amount-display">0.00</span></strong></p>
+            </div>
+            
+            <button id="pay-button" disabled>Load Payment Details</button>
+
+            <a href="index.html" class="back-btn">Return to Home</a>
+        </div>
+    </main>
+    
+    <footer>
+       <div class="Quick-links">Quick Links
+            <a href="about.html">About Us</a>
+        </div>
+        <div class="social-links">Social Links
+            <a href="https://www.instagram.com/flick_fusion2025?utm_source=qr&igsh=bXlqdjc3a3g5Nnd2">Instagram</a>
+        </div>
+        <p>&copy; 2020 FlickFusion.All rights reserved</p>
+    </footer>
+
+    <script>
+        // --- CONFIGURATION ---
+        const RAZORPAY_KEY_ID = "rzp_test_RgL5RXFRNpc7mw"; 
+        const BACKEND_URL = 'http://localhost:3000'; 
+        
+        // --- DOM Elements ---
+        const heading = document.getElementById('confirmationHeading');
+        const message = document.getElementById('confirmationMessage');
+        const PAY_BUTTON = document.getElementById('pay-button');
+        
+        // --- Booking Data Variables (MUST be set from URL or session data) ---
+        let BOOKING_DATA = {
+            id: 0,
+            total: 0,
+            movie: "N/A",
+            time: "N/A",
+            seats: 0,
+            pricePerSeat: 0,
+            user: "Guest" 
+        };
+
+
+        function loadBookingDetails() {
+            const params = new URLSearchParams(window.location.search);
+            
+            BOOKING_DATA.id = parseInt(params.get('id')) || 0; 
+            BOOKING_DATA.total = parseFloat(params.get('total')) || 0; 
+            BOOKING_DATA.movie = params.get('movie') || 'N/A';
+            BOOKING_DATA.time = params.get('time') || 'N/A';
+            BOOKING_DATA.seats = params.get('seats') || 'N/A';
+            BOOKING_DATA.pricePerSeat = parseFloat(params.get('pricePerSeat')) || 0;
+
+            
+            // Load user data
+            const signedInUser = localStorage.getItem('signedInUser');
+            if (signedInUser) {
+                 BOOKING_DATA.user = signedInUser;
+            }
+
+
+            // Update UI
+            document.getElementById('movie-title').textContent = decodeURIComponent(BOOKING_DATA.movie);
+            document.getElementById('movie-time').textContent = decodeURIComponent(BOOKING_DATA.time);
+            document.getElementById('tickets-booked').textContent = BOOKING_DATA.seats;
+            document.getElementById('booking-id-display').textContent = BOOKING_DATA.id;
+            document.getElementById('total-amount-display').textContent = BOOKING_DATA.total.toFixed(2);
+        
+            if (BOOKING_DATA.id > 0 && BOOKING_DATA.total > 0) {
+                heading.innerText = 'Payment Required';
+                message.innerText = 'Your booking is pending payment. Click "Pay Now" to confirm.';
+                PAY_BUTTON.disabled = false;
+                PAY_BUTTON.textContent = 'Pay ₹' + BOOKING_DATA.total.toFixed(2);
+            } else {
+                heading.innerText = '⚠ Error Loading Booking';
+                message.innerText = 'Booking details could not be found. Please retry your reservation.';
+            }
+        }
+
+
+        async function initiatePayment() {
+            if (PAY_BUTTON.disabled) return;
+            
+            PAY_BUTTON.disabled = true;
+            PAY_BUTTON.textContent = 'Initiating...';
+
+            try {
+                // 1. Call your Node.js server to create the Razorpay Order
+                const orderResponse = await fetch(`${BACKEND_URL}/api/create-razorpay-order`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        amount: BOOKING_DATA.total, // Amount in Rupees
+                        booking_id: BOOKING_DATA.id 
+                    })
+                });
+
+                if (!orderResponse.ok) {
+                    throw new Error("Failed to create Razorpay order on the server.");
+                }
+
+                const orderData = await orderResponse.json();
+                const razorpay_order_id = orderData.order_id;
+
+                // 2. Configure and Open the Razorpay Checkout Modal
+                const options = {
+                    key: RAZORPAY_KEY_ID, 
+                    amount: orderData.amount, // Amount in paise, from server
+                    currency: "INR",
+                    name: "FlickFusion Tickets",
+                    description: `Movie: ${BOOKING_DATA.movie} (${BOOKING_DATA.time})`,
+                    order_id: razorpay_order_id,
+                    handler: async function (response) {
+                        // 3. Payment Successful: Verify signature on your server
+                        PAY_BUTTON.textContent = 'Verifying Payment...';
+
+                        const verificationResponse = await fetch(`${BACKEND_URL}/api/verify-payment`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                razorpay_order_id: razorpay_order_id,
+                                razorpay_payment_id: response.razorpay_payment_id,
+                                razorpay_signature: response.razorpay_signature
+                            })
+                        });
+
+                        const verificationData = await verificationResponse.json();
+
+                        // Retrieve and update the local booking status
+                        let currentBooking = JSON.parse(localStorage.getItem('lastBooking'));
+
+                        if (verificationData.verified) {
+                            
+                            // 🔥 CRITICAL CHANGE: UPDATE PAYMENT STATUS TO 'PAID'
+                            if (currentBooking && currentBooking.booking_id === BOOKING_DATA.id) {
+                                currentBooking.paymentStatus = 'Paid';
+                                localStorage.setItem('lastBooking', JSON.stringify(currentBooking)); 
+                            }
+
+                            // --- Redirect to Confirmation page with all necessary details ---
+                            const confirmationParams = new URLSearchParams();
+                            confirmationParams.append('bookingId', BOOKING_DATA.id);
+                            confirmationParams.append('total', BOOKING_DATA.total.toFixed(2));
+                            confirmationParams.append('movie', BOOKING_DATA.movie);
+                            confirmationParams.append('time', BOOKING_DATA.time);
+                            confirmationParams.append('seats', BOOKING_DATA.seats);
+                            confirmationParams.append('pricePerSeat', BOOKING_DATA.pricePerSeat.toFixed(2));
+                            confirmationParams.append('status', 'Confirmed'); 
+                            
+                            window.location.href = `confirmation.html?${confirmationParams.toString()}`;
+
+                        } else {
+                            heading.innerText = 'PAYMENT FAILED';
+                            message.innerText = 'Payment verification failed. Please contact support.';
+                            PAY_BUTTON.disabled = false;
+                            PAY_BUTTON.textContent = 'Retry Payment';
+                            
+                            // 🔥 CRITICAL CHANGE: UPDATE PAYMENT STATUS TO 'FAILED'
+                            if (currentBooking && currentBooking.booking_id === BOOKING_DATA.id) {
+                                currentBooking.paymentStatus = 'Failed';
+                                localStorage.setItem('lastBooking', JSON.stringify(currentBooking)); 
+                            }
+                        }
+                    },
+                    prefill: {
+                        name: BOOKING_DATA.user,
+                        email: "dummy_email@flickfusion.com"
+                    },
+                    theme: { color: "#6050dc" }
+                };
+
+                const rzp = new Razorpay(options);
+                
+                rzp.on('payment.failed', function (response) {
+                    alert("Payment Failed: " + response.error.description);
+                    PAY_BUTTON.disabled = false;
+                    PAY_BUTTON.textContent = 'Retry Payment';
+                    
+                    // NOTE: This client-side failure should also update status if you want
+                    let currentBooking = JSON.parse(localStorage.getItem('lastBooking'));
+                    if (currentBooking && currentBooking.booking_id === BOOKING_DATA.id) {
+                        currentBooking.paymentStatus = 'Failed';
+                        localStorage.setItem('lastBooking', JSON.stringify(currentBooking)); 
+                    }
+                });
+                
+                rzp.open();
+
+            } catch (error) {
+                console.error("Payment Initiation Error:", error);
+                alert("An error occurred during payment initiation. Check server logs.");
+                PAY_BUTTON.disabled = false;
+                PAY_BUTTON.textContent = 'Retry Payment';
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            loadBookingDetails();
+            PAY_BUTTON.addEventListener('click', initiatePayment);
+        });
+    </script>
+</body>
+</html>

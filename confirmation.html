@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Confirmation - FlickFusion</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <div class="logo">FlickFusion</div>
+        <div class="header-right"><input type="text" placeholder="Find movie"></div>
+        <button class="btn-signin"><a href="index.html">Home</a></button>
+    </header>
+
+    <main class="form-page">
+        <div class="confirmation-page-content">
+            <h2 id="confirmationHeading"></h2>
+            <p id="confirmationMessage"></p>
+            
+            <div id="bookingSummary">
+            </div>
+
+            <a href="index.html" class="back-btn">Return to Home</a>
+        </div>
+    </main>
+    
+    <footer>
+       <div class="Quick-links">Quick Links
+            <a href="about.html">About Us</a>
+        </div>
+        <div class="social-links">Social Links
+            <a href="https://www.instagram.com/flick_fusion2025?utm_source=qr&igsh=bXlqdjc3a3g5Nnd2">Instagram</a>
+        </div>
+        <p>&copy; 2020 FlickFusion.All rights reserved</p>
+    </footer>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const heading = document.getElementById('confirmationHeading');
+            const message = document.getElementById('confirmationMessage');
+            const summaryDiv = document.getElementById('bookingSummary');
+            
+            const urlParams = new URLSearchParams(window.location.search);
+            const bookingId = urlParams.get('bookingId');
+            const totalAmount = urlParams.get('total');
+            const movieTitle = urlParams.get('movie');
+            const movieTime = urlParams.get('time'); 
+            const seatsCount = urlParams.get('seats'); 
+            const pricePerSeat = urlParams.get('pricePerSeat'); 
+
+            // --- 1. Priority: Use URL data passed after successful payment ---
+            if (bookingId && totalAmount && movieTitle) {
+                
+                heading.innerText = '🎉 Booking Confirmed!';
+                message.innerText = 'Thank you for your purchase. Here are your booking details:';
+            
+                summaryDiv.innerHTML = `
+                    <p class="summary-detail">Booking ID: <strong>${bookingId}</strong></p>
+                    <p class="summary-detail">Movie: <strong>${decodeURIComponent(movieTitle)}</strong></p>
+                    <p class="summary-detail">Movie Time: <strong>${decodeURIComponent(movieTime) || 'N/A'}</strong></p>
+                    <p class="summary-detail">Tickets Booked: <strong>${seatsCount || 'N/A'}</strong></p>
+                    <p class="summary-detail">Price per Ticket: <strong>₹${pricePerSeat || 'N/A'}</strong></p>
+                    <p class="summary-detail">Total Amount Paid: <strong>₹${totalAmount}</strong></p>
+                `;
+
+            } else {
+                // --- 2. Fallback: Use lastBooking from localStorage (Used by Index page 'Review' button) ---
+                const lastBooking = localStorage.getItem('lastBooking');
+
+                if (lastBooking) {
+                    const booking = JSON.parse(lastBooking);
+                    
+                    heading.innerText = 'Booking Details Loaded';
+                    // Display the payment status clearly
+                    message.innerText = `This is your last booking (${booking.paymentStatus || 'Status Unknown'}).`;
+                
+                    summaryDiv.innerHTML = `
+                        <p class="summary-detail">Booking ID: <strong>${booking.booking_id || 'N/A'}</strong></p>
+                        <p class="summary-detail">Movie: <strong>${decodeURIComponent(booking.movie)}</strong></p>
+                        <p class="summary-detail">Movie Time: <strong>${decodeURIComponent(booking.time)}</strong></p>
+                        <p class="summary-detail">Tickets Booked: <strong>${booking.seats}</strong></p>
+                        <p class="summary-detail">Price per Ticket: <strong>₹${booking.pricePerSeat}</strong></p>
+                        <p class="summary-detail">Total Amount Paid: <strong>₹${booking.total}</strong></p>
+                        <p class="summary-detail">Payment Status: <strong>${booking.paymentStatus || 'N/A'}</strong></p>
+                    `;
+                } else {
+                    // --- 3. Final Error State ---
+                    heading.innerText = 'No Recent Booking Found';
+                    message.innerText = 'The details for your last transaction could not be loaded. Please check your email for confirmation.';
+                    summaryDiv.innerHTML = '';
+                }
+            }
+        });
+    </script>
+</body>
+</html>
